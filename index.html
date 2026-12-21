@@ -456,7 +456,7 @@ let cirSegs=[];
 function circBuild(){
   const g=$("cirG"),NS="http://www.w3.org/2000/svg",st=pat().steps,P=st.reduce((a,x)=>a+x[1],0),R=44,GAP=5;
   g.textContent="";cirSegs=[];
-  const pt=(a,r)=>{const t=(a-90)*Math.PI/180;return [50+r*Math.cos(t),50+r*Math.sin(t)]};
+  const pt=(a,r)=>{const t=(a+90)*Math.PI/180; /* starts at the bottom and runs clockwise, so the inhale climbs the left side */ return [50+r*Math.cos(t),50+r*Math.sin(t)]};
   let acc=0;
   st.forEach(([n,d],i)=>{
     const s0=acc/P,s1=(acc+d)/P,a0=s0*360+GAP/2,a1=s1*360-GAP/2;acc+=d;
@@ -1032,8 +1032,7 @@ $("logLink").onclick=()=>{location.hash="log"};
 $("logBack").onclick=()=>{location.hash=""};
 $("back").onclick=()=>{location.hash=""};
 window.addEventListener("hashchange",show);
-if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-recover();buildWheel();render();show();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));recover();buildWheel();render();show();
 </script>
 </body>
 </html>
