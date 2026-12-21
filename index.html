@@ -119,6 +119,13 @@ main{position:relative;z-index:1}
 .isbox .sq{display:block}
 .isbox .ring{display:none}
 .isbox .orb{border-radius:24%}
+/* ---- 4-7-8: a circle divided into three coloured parts (inhale, hold, exhale); a dot travels around it ---- */
+.cir{position:absolute;inset:0;width:100%;height:100%;display:none;overflow:visible}
+.cir path{fill:none;stroke-width:3.6;stroke-linecap:round}
+.cir text{font:600 4.4px "Instrument Sans",system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+#cirDot{stroke:#F6ECD7;stroke-width:1.5;opacity:0}
+.iscirc .cir{display:block}
+.iscirc .ring{display:none}
 /* ---- Wim Hof: the breathing shape is a snowflake that grows and shrinks, turning very slowly ---- */
 .orb .flake{display:none;width:100%;height:100%;overflow:visible}
 .isflake .orb{width:94%;height:94%;background:none;opacity:1;border-radius:0;filter:drop-shadow(0 6px 14px rgba(90,140,120,.3))}
@@ -242,6 +249,7 @@ main{position:relative;z-index:1}
       <path class="sqProg" id="sqProg" d="M4 88L4 12A8 8 0 0 1 12 4L88 4A8 8 0 0 1 96 12L96 88A8 8 0 0 1 88 96L12 96A8 8 0 0 1 4 88" pathLength="1000" stroke-dasharray="1000" stroke-dashoffset="1000"/>
       <circle id="sqDot" r="3.4" cx="4" cy="88"/>
     </svg>
+    <svg class="cir" viewBox="0 0 100 100" aria-hidden="true"><g id="cirG"></g><circle id="cirDot" r="3.6" cx="50" cy="6"/></svg>
     <svg class="wv" id="wv" preserveAspectRatio="none" aria-hidden="true">
       <path class="wvFut" id="wvFut" d=""/>
       <path class="wvPast" id="wvPast" d=""/>
@@ -412,7 +420,7 @@ function howText(){
 const WYB=88,WAMP=28;
 const wvEase=u=>(1-Math.cos(Math.PI*u))/2;
 // height of the wave (0 = bottom, 1 = peak) at a point f (0..1) of one breath: up on the inhale, down on the exhale
-const isWaveP=()=>state.pattern==="long"||state.pattern==="478";
+const isWaveP=()=>state.pattern==="long";
 function waveH(tt){
   let acc=0,lvl=0;
   for(const [n,d] of pat().steps){
@@ -443,7 +451,39 @@ function waveDraw(t){
   const d=$("wvDot");d.setAttribute("cx",xm);d.setAttribute("cy",yn);d.style.opacity=mode==="run"||mode==="pause"?1:0;
 }
 function waveSet(f,el){waveDraw(el||0)}
-function shapeSet(f,el){boxSet(f);waveSet(f,el)}
+// 4-7-8: the circle is split into one part per step, each its own colour; the dot moves around it as you breathe
+const CIR_COL=[["#5B9A7E","#BAD3C5"],["#D9A24A","#EEDDB0"],["#C9806A","#EBCBBE"]];
+let cirSegs=[];
+function circBuild(){
+  const g=$("cirG"),NS="http://www.w3.org/2000/svg",st=pat().steps,P=st.reduce((a,x)=>a+x[1],0),R=44,GAP=5;
+  g.textContent="";cirSegs=[];
+  const pt=(a,r)=>{const t=(a-90)*Math.PI/180;return [50+r*Math.cos(t),50+r*Math.sin(t)]};
+  let acc=0;
+  st.forEach(([n,d],i)=>{
+    const s0=acc/P,s1=(acc+d)/P,a0=s0*360+GAP/2,a1=s1*360-GAP/2;acc+=d;
+    const [x0,y0]=pt(a0,R),[x1,y1]=pt(a1,R),dd="M"+x0.toFixed(2)+" "+y0.toFixed(2)+"A"+R+" "+R+" 0 "+((a1-a0)>180?1:0)+" 1 "+x1.toFixed(2)+" "+y1.toFixed(2);
+    const col=CIR_COL[i%3];
+    const tr=document.createElementNS(NS,"path");tr.setAttribute("d",dd);tr.setAttribute("stroke",col[1]);g.appendChild(tr);
+    const pr=document.createElementNS(NS,"path");pr.setAttribute("d",dd);pr.setAttribute("stroke",col[0]);pr.setAttribute("pathLength","1000");pr.setAttribute("stroke-dasharray","1000");pr.setAttribute("stroke-dashoffset","1000");g.appendChild(pr);
+    const [tx,ty]=pt((a0+a1)/2,52),tt=document.createElementNS(NS,"text");tt.setAttribute("x",tx.toFixed(2));tt.setAttribute("y",ty.toFixed(2));tt.setAttribute("fill",col[0]);tt.textContent=d;g.appendChild(tt);
+    cirSegs.push({s0,s1,a0,a1,pr,col:col[0],R,pt});
+  });
+}
+function circSet(f){
+  if(state.pattern!=="478"||!cirSegs.length)return;
+  f=Math.max(0,Math.min(1,f));
+  let cur=cirSegs[0],p=0;
+  for(const sg of cirSegs){
+    const u=Math.max(0,Math.min(1,(f-sg.s0)/(sg.s1-sg.s0)));
+    sg.pr.style.strokeDashoffset=(1000*(1-u)).toFixed(1);
+    sg.pr.style.opacity=u>0?1:0; // an empty part would otherwise show a stray round dot
+    if(f>=sg.s0){cur=sg;p=u}
+  }
+  const a=cur.a0+(cur.a1-cur.a0)*p,[x,y]=cur.pt(a,cur.R),d=$("cirDot");
+  d.setAttribute("cx",x.toFixed(2));d.setAttribute("cy",y.toFixed(2));d.setAttribute("fill",cur.col);
+  d.style.opacity=mode==="run"||mode==="pause"?1:0;
+}
+function shapeSet(f,el){boxSet(f);circSet(f);waveSet(f,el)}
 const sqP=$("sqProg"),sqD=$("sqDot");let sqLen=0;
 function boxSet(f){
   if(state.pattern!=="box")return;
@@ -475,7 +515,7 @@ function recover(){
 document.addEventListener("visibilitychange",()=>{if(document.hidden)ckpt(true)});
 window.addEventListener("pagehide",()=>ckpt(true));
 function reset(){
-  $("how").innerHTML=howText().replace(/ · /g,' <span class="dot"></span> ');stage.classList.toggle("isbox",state.pattern==="box");stage.classList.toggle("isflake",state.pattern==="wim");stage.classList.toggle("iswave",isWaveP());
+  $("how").innerHTML=howText().replace(/ · /g,' <span class="dot"></span> ');stage.classList.toggle("isbox",state.pattern==="box");stage.classList.toggle("isflake",state.pattern==="wim");stage.classList.toggle("iswave",isWaveP());stage.classList.toggle("iscirc",state.pattern==="478");if(state.pattern==="478")circBuild();
   // leaving a session partway through still counts: log how long it actually ran
   if((mode==="run"||mode==="pause")&&!isWim()&&lastEl>=20)addLog({method:pat().name,secs:Math.floor(lastEl),early:true});
   ckClear();lastEl=0;
