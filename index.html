@@ -288,7 +288,6 @@ main{position:relative;z-index:1}
   </div>
 
   <label class="opt"><input type="checkbox" id="snd"> Play breath sounds</label>
-  <label class="opt" id="testRow" hidden><input type="checkbox" id="testStart"> Test: start at breath 27</label>
   </div>
   </div>
 </main>
@@ -383,7 +382,7 @@ const ivW=makeWheel($("ivWheel"),()=>state.pattern==="long"?[6,7,8]:[4,5],()=>st
 const PACE_LABEL={slow:"Slow",std:"Standard",fast:"Fast"},PACE_KEY={Slow:"slow",Standard:"std",Fast:"fast"};
 const paceW=makeWheel($("paceWheel"),()=>["Slow","Standard","Fast"],()=>PACE_LABEL[state.pace],v=>{state.pace=PACE_KEY[v];save()},104);
 function buildWheel(){
-  $("paceGroup").hidden=state.pattern!=="wim";$("testRow").hidden=state.pattern!=="wim";if(state.pattern==="wim")paceW.build();
+  $("paceGroup").hidden=state.pattern!=="wim";if(state.pattern==="wim")paceW.build();
   $("ivGroup").hidden=!hasIv();
   $("ivLabel").textContent=state.pattern==="long"?"Exhale length (seconds)":"Interval (seconds)";
   mainW.build();if(hasIv())ivW.build();
@@ -918,7 +917,7 @@ function toggle(){
   $("done").textContent="";
   if(mode==="done")reset();
   if(mode==="idle"||mode==="pause"){
-    if(mode==="idle"){sessStart=Date.now();if(isWim()&&$("testStart").checked)elapsedBefore=52*WIM_H[state.pace]} // test option: skip ahead to the start of breath 27
+    if(mode==="idle"){sessStart=Date.now();}
     running=true;audio();prepareClips();startT=performance.now();raf=requestAnimationFrame(frame);
     setMode("run");
     $("tip").textContent=isWim()?(wStage==="hold"?"":"Tap to pause"):"Tap to pause\nDouble tap to finish";
@@ -1023,7 +1022,7 @@ function show(){
   const h=location.hash.slice(1),p=PATTERNS.find(x=>x.id===h);
   reset();$("done").textContent="";
   $("home").hidden=true;$("session").hidden=true;$("logview").hidden=true;
-  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.pace="std";state.snd=true;$("testStart").checked=false;save(); // every session starts from the same defaults
+  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.pace="std";state.snd=true;save(); // every session starts from the same defaults
   $("title").textContent=p.name;$("warn").textContent=p.warn||"";$("warn").hidden=!p.warn;render();reset();$("session").hidden=false;syncWheel();shapeSet(0,0)}
   else if(h==="log"){logSort="date";logType="all";renderLog();$("logview").hidden=false}
   else{$("home").hidden=false}
