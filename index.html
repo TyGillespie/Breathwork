@@ -55,6 +55,7 @@ h1{font:600 1.35rem/1.2 "Fraunces",Georgia,serif;margin:8px 0 0}
 #paceWrap{--row:104px}
 #paceWheel div,#ivWheel div[data-n="Tyler Tuned"]{font-size:1.1rem;white-space:nowrap}
 .locked{opacity:.45;pointer-events:none}
+.wheelWrap.off{opacity:.3;pointer-events:none}
 .group{display:flex;flex-direction:column;gap:8px}
 .group>span{font-size:.9rem;color:var(--muted)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
@@ -287,11 +288,20 @@ main{position:relative;z-index:1}
       <div class="wheel" id="nbWheel" tabindex="0" role="spinbutton" aria-label="Breaths per round" aria-valuenow="30"></div>
     </div>
   </div>
+  <div class="group" id="liGroup" hidden>
+    <span>Inhale length (seconds)</span>
+    <div class="wheelWrap" id="liWrap">
+      <div class="wheel" id="liWheel" tabindex="0" role="spinbutton" aria-label="Inhale length (seconds)" aria-valuenow="4"></div>
+    </div>
+  </div>
   <div class="group" id="ivGroup" hidden>
     <span id="ivLabel">Interval (seconds)</span>
     <div class="wheelWrap" id="ivWrap">
       <div class="wheel" id="ivWheel" tabindex="0" role="spinbutton" aria-label="Interval (seconds)" aria-valuenow="4"></div>
     </div>
+  </div>
+  <div class="group" id="tunedGroup" hidden>
+    <button class="chip" id="tunedBtn" type="button" aria-pressed="false">Tyler Tuned<small>3.2 in · 6 out · 6.5 breaths a minute</small></button>
   </div>
 
   <label class="opt"><input type="checkbox" id="snd"> Play breath sounds</label>
@@ -307,20 +317,22 @@ const boxMemo={},lxMemo={};
 const PATTERNS=[
   {id:"box",name:"Box",note:"Steady focus",get steps(){const n=state.box;if(!boxMemo[n])boxMemo[n]=[["Inhale",n],["Hold",n],["Exhale",n],["Hold",n]];return boxMemo[n]}},
   {id:"478",name:"4-7-8",note:"Relax",steps:[["Inhale",4],["Hold",7],["Exhale",8]]},
-  {id:"long",name:"Parasympathetic",note:"Calm your nerves",get steps(){const n=state.lx;if(!lxMemo[n])lxMemo[n]=n==="tuned"?[["Inhale",60/6.5*.35],["Exhale",60/6.5*.65]]:[["Inhale",4],["Exhale",n]];return lxMemo[n]}},
+  {id:"long",name:"Parasympathetic",note:"Calm your nerves",get steps(){const k=state.tuned?"t":state.li+"_"+state.lx;if(!lxMemo[k])lxMemo[k]=state.tuned?[["Inhale",60/6.5*.35],["Exhale",60/6.5*.65]]:[["Inhale",state.li],["Exhale",state.lx]];return lxMemo[k]}},
   {id:"wim",name:"Wim Hof",note:"Energy and resilience",unit:"round",get steps(){return wimSteps()}}
 ];
 const LENGTHS=[2,3,4,5,6,7,8,9,10,11,12,13,14,15];
 const SMALL=.55,BIG=1;
 const $=id=>document.getElementById(id);
-let state={pattern:"box",mins:5,box:4,lx:7,nb:30,pace:"std",snd:true};
+let state={pattern:"box",mins:5,box:4,lx:7,li:4,tuned:false,nb:30,pace:"std",snd:true};
 try{const s=JSON.parse(localStorage.getItem("bw")||"null");if(s&&typeof s==="object")state={...state,...s}}catch(e){}
 function save(){try{localStorage.setItem("bw",JSON.stringify(state))}catch(e){}}
 // a pattern saved from an earlier visit may no longer exist (Coherent was removed): fall back to Box
 if(!PATTERNS.some(p=>p.id===state.pattern))state.pattern="box";
 if(!LENGTHS.includes(state.mins))state.mins=5;
 if(state.box!==5)state.box=4;
-if(![6,7,8,"tuned"].includes(state.lx))state.lx=7;
+if(![6,7,8].includes(state.lx))state.lx=7;
+if(![3,3.5,4].includes(state.li))state.li=4;
+state.tuned=state.tuned===true;
 if(!["slow","std","fast"].includes(state.pace))state.pace="std";
 if(![20,25,30,35,40].includes(state.nb))state.nb=30;
 
@@ -387,9 +399,15 @@ function makeWheel(el,vals,cur,set,ROW0=72){
 }
 const mainW=makeWheel(wheel,wheelVals,wheelCur,v=>{if(isWim())rounds=v;else{state.mins=v;save()}});
 const hasIv=()=>state.pattern==="box"||state.pattern==="long";
-const LX_LABEL=()=>state.lx==="tuned"?"Tyler Tuned":String(state.lx);
-const ivVals=()=>state.pattern==="long"?["6","7","8","Tyler Tuned"]:[4,5];
-const ivW=makeWheel($("ivWheel"),ivVals,()=>state.pattern==="long"?LX_LABEL():state.box,v=>{if(state.pattern==="long")state.lx=v==="Tyler Tuned"?"tuned":Number(v);else state.box=v;save()},()=>state.pattern==="long"?104:72);
+const ivW=makeWheel($("ivWheel"),()=>state.pattern==="long"?[6,7,8]:[4,5],()=>state.pattern==="long"?state.lx:state.box,v=>{if(state.pattern==="long")state.lx=v;else state.box=v;save()});
+const liW=makeWheel($("liWheel"),()=>[3,3.5,4],()=>state.li,v=>{state.li=v;save()});
+// Tyler Tuned is a button: while it is on, it sets the breath itself and the two wheels rest
+function tunedApply(){
+  const on=state.pattern==="long"&&state.tuned;
+  $("tunedBtn").setAttribute("aria-pressed",on);
+  $("liWrap").classList.toggle("off",on);$("ivWrap").classList.toggle("off",on&&state.pattern==="long");
+}
+$("tunedBtn").onclick=()=>{if(locked())return;state.tuned=!state.tuned;save();tunedApply();if(mode==="done"||mode==="idle")reset()};
 const nbW=makeWheel($("nbWheel"),()=>[20,25,30,35,40],()=>state.nb,v=>{state.nb=v;save()});
 const PACE_LABEL={slow:"Slow",std:"Standard",fast:"Fast"},PACE_KEY={Slow:"slow",Standard:"std",Fast:"fast"};
 const paceW=makeWheel($("paceWheel"),()=>["Slow","Standard","Fast"],()=>PACE_LABEL[state.pace],v=>{state.pace=PACE_KEY[v];save()},104);
@@ -397,10 +415,11 @@ function buildWheel(){
   $("paceGroup").hidden=state.pattern!=="wim";if(state.pattern==="wim")paceW.build();
   $("nbGroup").hidden=state.pattern!=="wim";if(state.pattern==="wim")nbW.build();
   $("ivGroup").hidden=!hasIv();
-  $("ivLabel").textContent=state.pattern==="long"?"Exhale length (seconds)":"Interval (seconds)";$("ivWrap").style.setProperty("--row",state.pattern==="long"?"104px":"72px");
+  $("liGroup").hidden=state.pattern!=="long";$("tunedGroup").hidden=state.pattern!=="long";if(state.pattern==="long")liW.build();
+  $("ivLabel").textContent=state.pattern==="long"?"Exhale length (seconds)":"Interval (seconds)";tunedApply();
   mainW.build();if(hasIv())ivW.build();
 }
-function syncWheel(){mainW.sync();if(state.pattern==="wim"){paceW.sync();nbW.sync()}if(hasIv())ivW.sync()}
+function syncWheel(){mainW.sync();if(state.pattern==="long")liW.sync();if(state.pattern==="wim"){paceW.sync();nbW.sync()}if(hasIv())ivW.sync()}
 // keep the screen on while a session is running, so the phone does not fall asleep and cut it off
 let wl=null;
 async function wakeOn(){
@@ -418,12 +437,12 @@ function setMode(m){
   if(m==="run")wakeOn();else wakeOff();
   const lab={idle:"Start",run:"Pause",pause:"Resume",done:"Start again"}[m];
   stage.setAttribute("aria-label",lab);
-  $("wheelWrap").classList.toggle("locked",locked());$("ivWrap").classList.toggle("locked",locked());$("paceWrap").classList.toggle("locked",locked());$("nbWrap").classList.toggle("locked",locked());
+  $("wheelWrap").classList.toggle("locked",locked());$("ivWrap").classList.toggle("locked",locked());$("paceWrap").classList.toggle("locked",locked());$("nbWrap").classList.toggle("locked",locked());$("liWrap").classList.toggle("locked",locked());
 }
 function addLog(entry){const l=loadLog();l.unshift({id:Date.now(),date:new Date().toISOString(),...entry});storeLog(l)}
 function howText(){
   const id=state.pattern;
-  if(id==="long")return state.lx==="tuned"?"inhale 3.2 seconds · exhale 6 seconds · 6.5 breaths a minute":"4 second inhale · long exhale";
+  if(id==="long")return state.tuned?"inhale 3.2 seconds · exhale 6 seconds · 6.5 breaths a minute":"short inhale · long exhale";
   if(id==="box")return "inhale · hold · exhale · hold";
   if(id==="478")return "inhale for 4 · hold for 7 · exhale for 8";
   if(id==="wim")return "a round of quick breaths · hold until you need air · one deep recovery breath held for 15 seconds.";
@@ -1035,7 +1054,7 @@ function show(){
   const h=location.hash.slice(1),p=PATTERNS.find(x=>x.id===h);
   reset();$("done").textContent="";
   $("home").hidden=true;$("session").hidden=true;$("logview").hidden=true;
-  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.nb=30;state.pace="std";state.snd=true;save(); // every session starts from the same defaults
+  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.li=4;state.tuned=false;state.nb=30;state.pace="std";state.snd=true;save(); // every session starts from the same defaults
   $("title").textContent=p.name;$("warn").textContent=p.warn||"";$("warn").hidden=!p.warn;render();reset();$("session").hidden=false;syncWheel();shapeSet(0,0)}
   else if(h==="log"){logSort="date";logType="all";renderLog();$("logview").hidden=false}
   else{$("home").hidden=false}
