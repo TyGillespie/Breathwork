@@ -395,19 +395,29 @@ function makeWheel(el,vals,cur,set,ROW0=72){
     const d=e.key==="ArrowLeft"?-1:e.key==="ArrowRight"?1:0;
     if(d){e.preventDefault();const a=vals(),i=Math.min(a.length-1,Math.max(0,a.indexOf(cur())+d));el.scrollTo({left:i*R(),behavior:"smooth"})}
   });
-  return {build,sync};
+  return {build,sync,paint};
 }
 const mainW=makeWheel(wheel,wheelVals,wheelCur,v=>{if(isWim())rounds=v;else{state.mins=v;save()}});
 const hasIv=()=>state.pattern==="box"||state.pattern==="long";
-const ivW=makeWheel($("ivWheel"),()=>state.pattern==="long"?[6,7,8]:[4,5],()=>state.pattern==="long"?state.lx:state.box,v=>{if(state.pattern==="long")state.lx=v;else state.box=v;save()});
-const liW=makeWheel($("liWheel"),()=>[3,3.5,4],()=>state.li,v=>{state.li=v;save()});
+let spinning=false;
+const ivW=makeWheel($("ivWheel"),()=>state.pattern==="long"?[6,7,8]:[4,5],()=>state.pattern==="long"?(state.tuned?6:state.lx):state.box,v=>{if(state.pattern==="long"){if(state.tuned||spinning)return;state.lx=v}else state.box=v;save()});
+const liVals=()=>state.tuned?[3,3.2,3.5,4]:[3,3.5,4]; // Tyler Tuned slides the wheel to a 3.2 stop that is only there while it is on
+const liW=makeWheel($("liWheel"),liVals,()=>state.tuned?3.2:state.li,v=>{if(state.tuned||spinning)return;state.li=v;save()});
 // Tyler Tuned is a button: while it is on, it sets the breath itself and the two wheels rest
 function tunedApply(){
   const on=state.pattern==="long"&&state.tuned;
   $("tunedBtn").setAttribute("aria-pressed",on);
   $("liWrap").classList.toggle("off",on);$("ivWrap").classList.toggle("off",on&&state.pattern==="long");
 }
-$("tunedBtn").onclick=()=>{if(locked())return;state.tuned=!state.tuned;save();tunedApply();if(mode==="done"||mode==="idle")reset()};
+// the wheels spin to the Tyler Tuned numbers (3.2 in, 6 out), and back to the person's own settings when it is turned off
+function tunedSpin(){
+  const li=$("liWheel"),iv=$("ivWheel"),old=li.scrollLeft;
+  liW.build();li.scrollLeft=old;
+  li.scrollTo({left:liVals().indexOf(state.tuned?3.2:state.li)*72,behavior:"smooth"});
+  iv.scrollTo({left:[6,7,8].indexOf(state.tuned?6:state.lx)*72,behavior:"smooth"});
+  spinning=true;setTimeout(()=>{spinning=false;liW.paint();ivW.paint()},1000); // wheels passing numbers on the way must not change the saved settings
+}
+$("tunedBtn").onclick=()=>{if(locked())return;state.tuned=!state.tuned;save();tunedApply();tunedSpin();if(mode==="done"||mode==="idle")reset()};
 const nbW=makeWheel($("nbWheel"),()=>[20,25,30,35,40],()=>state.nb,v=>{state.nb=v;save()});
 const PACE_LABEL={slow:"Slow",std:"Standard",fast:"Fast"},PACE_KEY={Slow:"slow",Standard:"std",Fast:"fast"};
 const paceW=makeWheel($("paceWheel"),()=>["Slow","Standard","Fast"],()=>PACE_LABEL[state.pace],v=>{state.pace=PACE_KEY[v];save()},104);
