@@ -281,6 +281,12 @@ main{position:relative;z-index:1}
       <div class="wheel" id="paceWheel" tabindex="0" role="spinbutton" aria-label="Breathing speed" aria-valuenow="Standard"></div>
     </div>
   </div>
+  <div class="group" id="nbGroup" hidden>
+    <span>Breaths per round</span>
+    <div class="wheelWrap" id="nbWrap">
+      <div class="wheel" id="nbWheel" tabindex="0" role="spinbutton" aria-label="Breaths per round" aria-valuenow="30"></div>
+    </div>
+  </div>
   <div class="group" id="ivGroup" hidden>
     <span id="ivLabel">Interval (seconds)</span>
     <div class="wheelWrap" id="ivWrap">
@@ -295,7 +301,7 @@ main{position:relative;z-index:1}
 
 <script>
 const WIM_H={slow:2,std:1.75,fast:1.3};const wimMemo={};
-function wimSteps(){const h=WIM_H[state.pace];if(!wimMemo[h]){const a=[];for(let i=0;i<30;i++)a.push(["Inhale",h],["Exhale",h]);a.push(["Hold",54],["Inhale",3],["Hold",15],["Exhale",3]);wimMemo[h]=a}return wimMemo[h]}
+function wimSteps(){const h=WIM_H[state.pace],nb=state.nb;const key=h+"_"+nb;if(!wimMemo[key]){const a=[];for(let i=0;i<nb;i++)a.push(["Inhale",h],["Exhale",h]);a.push(["Hold",54],["Inhale",3],["Hold",15],["Exhale",3]);wimMemo[key]=a}return wimMemo[key]}
 const ICONS={"box": "<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"3\"/>", "478": "<path d=\"M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z\"/>", "long": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a4.5 4.5 0 0 1 0 9a4.5 4.5 0 0 0 0 9\"/><circle cx=\"12\" cy=\"7.5\" r=\".6\"/><circle cx=\"12\" cy=\"16.5\" r=\".6\"/>", "wim": "<path d=\"M12 3v18M9.6 5.3 12 7.6l2.4-2.3M9.6 18.7 12 16.4l2.4 2.3\"/><g transform=\"rotate(60 12 12)\"><path d=\"M12 3v18M9.6 5.3 12 7.6l2.4-2.3M9.6 18.7 12 16.4l2.4 2.3\"/></g><g transform=\"rotate(120 12 12)\"><path d=\"M12 3v18M9.6 5.3 12 7.6l2.4-2.3M9.6 18.7 12 16.4l2.4 2.3\"/></g>"};
 const boxMemo={},lxMemo={};
 const PATTERNS=[
@@ -307,7 +313,7 @@ const PATTERNS=[
 const LENGTHS=[2,3,4,5,6,7,8,9,10,11,12,13,14,15];
 const SMALL=.55,BIG=1;
 const $=id=>document.getElementById(id);
-let state={pattern:"box",mins:5,box:4,lx:7,pace:"std",snd:true};
+let state={pattern:"box",mins:5,box:4,lx:7,nb:30,pace:"std",snd:true};
 try{const s=JSON.parse(localStorage.getItem("bw")||"null");if(s&&typeof s==="object")state={...state,...s}}catch(e){}
 function save(){try{localStorage.setItem("bw",JSON.stringify(state))}catch(e){}}
 // a pattern saved from an earlier visit may no longer exist (Coherent was removed): fall back to Box
@@ -316,6 +322,7 @@ if(!LENGTHS.includes(state.mins))state.mins=5;
 if(state.box!==5)state.box=4;
 if(![6,7,8,"tuned"].includes(state.lx))state.lx=7;
 if(!["slow","std","fast"].includes(state.pace))state.pace="std";
+if(![20,25,30,35,40].includes(state.nb))state.nb=30;
 
 const orb=$("orb"),prog=$("prog"),phaseEl=$("phase"),countEl=$("count");
 let running=false,startT=0,pausedAt=0,elapsedBefore=0,raf=0,lastIdx=-1,breaths=0;
@@ -383,15 +390,17 @@ const hasIv=()=>state.pattern==="box"||state.pattern==="long";
 const LX_LABEL=()=>state.lx==="tuned"?"Tyler Tuned":String(state.lx);
 const ivVals=()=>state.pattern==="long"?["6","7","8","Tyler Tuned"]:[4,5];
 const ivW=makeWheel($("ivWheel"),ivVals,()=>state.pattern==="long"?LX_LABEL():state.box,v=>{if(state.pattern==="long")state.lx=v==="Tyler Tuned"?"tuned":Number(v);else state.box=v;save()},()=>state.pattern==="long"?104:72);
+const nbW=makeWheel($("nbWheel"),()=>[20,25,30,35,40],()=>state.nb,v=>{state.nb=v;save()});
 const PACE_LABEL={slow:"Slow",std:"Standard",fast:"Fast"},PACE_KEY={Slow:"slow",Standard:"std",Fast:"fast"};
 const paceW=makeWheel($("paceWheel"),()=>["Slow","Standard","Fast"],()=>PACE_LABEL[state.pace],v=>{state.pace=PACE_KEY[v];save()},104);
 function buildWheel(){
   $("paceGroup").hidden=state.pattern!=="wim";if(state.pattern==="wim")paceW.build();
+  $("nbGroup").hidden=state.pattern!=="wim";if(state.pattern==="wim")nbW.build();
   $("ivGroup").hidden=!hasIv();
   $("ivLabel").textContent=state.pattern==="long"?"Exhale length (seconds)":"Interval (seconds)";$("ivWrap").style.setProperty("--row",state.pattern==="long"?"104px":"72px");
   mainW.build();if(hasIv())ivW.build();
 }
-function syncWheel(){mainW.sync();if(state.pattern==="wim")paceW.sync();if(hasIv())ivW.sync()}
+function syncWheel(){mainW.sync();if(state.pattern==="wim"){paceW.sync();nbW.sync()}if(hasIv())ivW.sync()}
 // keep the screen on while a session is running, so the phone does not fall asleep and cut it off
 let wl=null;
 async function wakeOn(){
@@ -409,7 +418,7 @@ function setMode(m){
   if(m==="run")wakeOn();else wakeOff();
   const lab={idle:"Start",run:"Pause",pause:"Resume",done:"Start again"}[m];
   stage.setAttribute("aria-label",lab);
-  $("wheelWrap").classList.toggle("locked",locked());$("ivWrap").classList.toggle("locked",locked());$("paceWrap").classList.toggle("locked",locked());
+  $("wheelWrap").classList.toggle("locked",locked());$("ivWrap").classList.toggle("locked",locked());$("paceWrap").classList.toggle("locked",locked());$("nbWrap").classList.toggle("locked",locked());
 }
 function addLog(entry){const l=loadLog();l.unshift({id:Date.now(),date:new Date().toISOString(),...entry});storeLog(l)}
 function howText(){
@@ -417,7 +426,7 @@ function howText(){
   if(id==="long")return state.lx==="tuned"?"inhale 3.2 seconds · exhale 6 seconds · 6.5 breaths a minute":"4 second inhale · long exhale";
   if(id==="box")return "inhale · hold · exhale · hold";
   if(id==="478")return "inhale for 4 · hold for 7 · exhale for 8";
-  if(id==="wim")return "30 quick breaths · hold until you need air · one deep recovery breath held for 15 seconds.";
+  if(id==="wim")return state.nb+" quick breaths · hold until you need air · one deep recovery breath held for 15 seconds.";
   return "";
 }
 const WYB=88,WAMP=28;
@@ -834,15 +843,15 @@ function finishWim(){
 }
 function frameWim(now){
   ckpt();
-  const el=elapsedBefore+(now-startT)/1000,H=WIM_H[state.pace],BT=60*H;
+  const el=elapsedBefore+(now-startT)/1000,H=WIM_H[state.pace],NB=state.nb,BT=2*NB*H;
   const LO=.74;let scale=LO,f=0;
   if(wStage==="breath"){
     if(el>=BT){wimGo("hold",now);raf=requestAnimationFrame(frame);return}
-    const i=Math.min(59,Math.floor(el/H)),name=i%2?"Exhale":"Inhale",t=(el-i*H)/H;
+    const i=Math.min(2*NB-1,Math.floor(el/H)),name=i%2?"Exhale":"Inhale",t=(el-i*H)/H;
     scale=name==="Inhale"?LO+(BIG-LO)*ease(t):BIG-(BIG-LO)*ease(t);
     if(i!==lastIdx){
-      lastIdx=i;phaseEl.textContent=name;breathSound(name,H);if(i===58)gong();
-      $("left").textContent="Breath "+(Math.floor(i/2)+1)+" of 30";
+      lastIdx=i;phaseEl.textContent=name;breathSound(name,H);if(i===2*NB-2)gong();
+      $("left").textContent="Breath "+(Math.floor(i/2)+1)+" of "+NB;
     }
     countEl.textContent="";
     f=el/BT*0.75;
@@ -1026,7 +1035,7 @@ function show(){
   const h=location.hash.slice(1),p=PATTERNS.find(x=>x.id===h);
   reset();$("done").textContent="";
   $("home").hidden=true;$("session").hidden=true;$("logview").hidden=true;
-  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.pace="std";state.snd=true;save(); // every session starts from the same defaults
+  if(p){state.pattern=p.id;rounds=3;state.mins=5;state.box=4;state.lx=7;state.nb=30;state.pace="std";state.snd=true;save(); // every session starts from the same defaults
   $("title").textContent=p.name;$("warn").textContent=p.warn||"";$("warn").hidden=!p.warn;render();reset();$("session").hidden=false;syncWheel();shapeSet(0,0)}
   else if(h==="log"){logSort="date";logType="all";renderLog();$("logview").hidden=false}
   else{$("home").hidden=false}
